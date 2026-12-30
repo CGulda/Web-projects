@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="Create segmented, geometric, ring, and ink spiral artwork.">
+  <title>Spiral Generator · Ahraman</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="tool-workspace spiral-tool settings-collapsed">
+  <aside class="sidebar app-control-panel" aria-label="Spiral generator settings">
+    <div class="sidebar-top">
+      <button class="sidebar-toggle" id="toggleSettings" type="button" aria-label="Show settings" aria-expanded="false" title="Show settings" aria-controls="settingsPanel">›</button>
+      <h1 class="sidebar-title">Spiral Generator</h1>
+    </div>
+    <div class="sidebar-content" id="settingsPanel">
+      <a class="gallery-link" href="index.html">← All patterns</a>
+      <p class="intro">Create high-contrast spiral and ring studies.</p>
+      <section class="controls" aria-label="Spiral settings">
+        <div class="field">
+          <label for="pageSize">Page size</label>
+          <select id="pageSize">
+            <option value="current" selected>Current page</option>
+            <option value="A4">A4 · 300 DPI</option>
+            <option value="A5">A5 · 300 DPI</option>
+            <option value="FHD">FHD · 1080p</option>
+            <option value="4K">4K · UHD</option>
+          </select>
+        </div>
+
+        <p class="section-heading">Shape and size</p>
+        <div class="field">
+          <label for="renderMode">Drawing style</label>
+          <select id="renderMode">
+            <option value="vortex" selected>Segmented vortex</option>
+            <option value="rings">Broken rings</option>
+            <option value="ink">Ink spiral</option>
+            <option value="geometric">Geometric</option>
+            <option value="lines">Classic</option>
+          </select>
+        </div>
+        <div class="field" id="densityField">
+          <label for="density">Detail <output id="densityValue" for="density">3</output></label>
+          <input id="density" type="range" min="1" max="5" step="1" value="3">
+        </div>
+        <div class="field" id="sidesField" hidden>
+          <label for="sides">Polygon sides <output id="sidesValue" for="sides">5</output></label>
+          <input id="sides" type="range" min="3" max="12" step="1" value="5">
+          <p class="hint">3 for triangles, 4 for squares, 5 for pentagons, and more.</p>
+        </div>
+        <div class="field" id="twistField" hidden>
+          <label for="twist">Twist <output id="twistValue" for="twist">65%</output></label>
+          <input id="twist" type="range" min="0" max="100" step="1" value="65">
+          <p class="hint">Rotates successive polygon layers; zero aligns them.</p>
+        </div>
+        <div class="field method-picker" data-classic-only>
+          <span class="field-heading" id="methodLabel">Spiral type</span>
+          <div class="spiral-methods" role="radiogroup" aria-labelledby="methodLabel">
+            <label class="spiral-method" title="Equal spacing between turns: the radius grows by the same amount each rotation." data-tooltip="Equal spacing between turns; radius grows by the same amount each rotation.">
+              <input type="radio" name="type" value="archimedean" checked>
+              <span>Archimedean</span>
+            </label>
+            <label class="spiral-method" title="Turns spread farther apart as they move outward, like shells and galaxies." data-tooltip="Turns spread farther apart as they move outward, like shells and galaxies.">
+              <input type="radio" name="type" value="logarithmic">
+              <span>Logarithmic</span>
+            </label>
+            <label class="spiral-method" title="A sunflower-like curve whose radial spacing increases gradually from the center." data-tooltip="A sunflower-like curve whose radial spacing increases gradually from the center.">
+              <input type="radio" name="type" value="fermat">
+              <span>Fermat</span>
+            </label>
+          </div>
+          <p class="hint method-description" id="methodDescription" aria-live="polite">Equal spacing between turns; radius grows by the same amount each rotation.</p>
+        </div>
+        <div class="field">
+          <label for="turns"><span id="turnsLabel">Turns</span> <output id="turnsValue" for="turns">8</output></label>
+          <input id="turns" type="range" min="1" max="30" step="1" value="8">
+          <p class="hint" id="geometricTurnsHint" hidden>Each group adds polygon layers; Detail controls how many.</p>
+        </div>
+        <div class="field" id="pitchField" data-classic-only>
+          <label for="pitch">Turn spacing <output id="pitchValue" for="pitch">4%</output></label>
+          <input id="pitch" type="range" min="1" max="12" step="0.5" value="4" aria-describedby="pitchHint">
+          <p class="hint" id="pitchHint">Radial spacing as a percentage of the short page edge.</p>
+        </div>
+        <div class="field" id="growthField" data-classic-only hidden>
+          <label for="growth">Growth per turn <output id="growthValue" for="growth">35%</output></label>
+          <input id="growth" type="range" min="10" max="100" step="5" value="35">
+          <p class="hint">Each rotation increases the radius by this percentage.</p>
+        </div>
+        <div class="field">
+          <label for="center">Center radius <output id="centerValue" for="center">0%</output></label>
+          <input id="center" type="range" min="0" max="20" step="1" value="0">
+        </div>
+        <div class="field" id="armsField">
+          <label for="arms">Arms <output id="armsValue" for="arms">5</output></label>
+          <input id="arms" type="range" min="1" max="8" step="1" value="5" title="Adds evenly spaced spiral arms around the center.">
+        </div>
+        <div class="field" id="directionField">
+          <label for="direction">Direction</label>
+          <select id="direction" title="Choose whether the spiral winds clockwise or counterclockwise.">
+            <option value="clockwise" selected>Clockwise</option>
+            <option value="counterclockwise">Counterclockwise</option>
+          </select>
+        </div>
+
+        <p class="section-heading" data-classic-only>Structure</p>
+        <div class="field" data-classic-only>
+          <label for="wiggle">Wiggle <output id="wiggleValue" for="wiggle">0%</output></label>
+          <input id="wiggle" type="range" min="0" max="25" step="0.5" value="0" aria-describedby="wiggleHint">
+          <label class="check-row" for="wiggleRepeat">
+            <input id="wiggleRepeat" type="checkbox">
+            Repeat on each turn
+          </label>
+          <p class="hint" id="wiggleHint">Smooth radial noise; repeat uses the same wiggle each turn, otherwise it continues outward.</p>
+        </div>
+
+        <p class="section-heading">Visual settings</p>
+        <div class="field">
+          <label for="lineWidth">Line width <output id="lineWidthValue" for="lineWidth">3 px</output></label>
+          <input id="lineWidth" type="range" min="1" max="12" step="1" value="3">
+        </div>
+        <div class="field" data-classic-only>
+          <label for="lineGrowth">Outer width increase <output id="lineGrowthValue" for="lineGrowth">0%</output></label>
+          <input id="lineGrowth" type="range" min="0" max="300" step="10" value="0">
+          <p class="hint">Gradually widens the line toward the outer edge.</p>
+        </div>
+        <div class="field">
+          <label for="lineColor">Artwork color</label>
+          <input id="lineColor" type="color" value="#ffffff">
+        </div>
+        <div class="field" data-classic-only>
+          <label for="colorVariation">Color variation <output id="colorVariationValue" for="colorVariation">0°</output></label>
+          <input id="colorVariation" type="range" min="0" max="180" step="5" value="0">
+          <p class="hint">Smooth hue, saturation, and brightness variation; grayscale colors stay gray.</p>
+        </div>
+        <div class="field" data-classic-only>
+          <label for="colorArmMode">Color across arms</label>
+          <select id="colorArmMode">
+            <option value="shared" selected>Same for all arms</option>
+            <option value="perArm">Different per arm</option>
+          </select>
+        </div>
+        <p class="hint">PNG uses grayscale on white; A4 and A5 are 300 DPI. With no color variation, lines print black.</p>
+        <div class="field">
+          <label for="noiseSeed">Noise seed</label>
+          <input id="noiseSeed" type="number" min="0" max="999999" step="1" value="0" required>
+          <button id="randomizeSeed" type="button">Randomize seed</button>
+          <p class="hint">The same seed and settings reproduce the same artwork.</p>
+        </div>
+        <p class="section-heading">Animation</p>
+        <div class="field">
+          <label for="rotationSpeed">Rotation speed <output id="rotationSpeedValue" for="rotationSpeed">12°/s</output></label>
+          <input id="rotationSpeed" type="range" min="-180" max="180" step="1" value="12">
+          <p class="hint">Zero stops rotation; negative values reverse it. Reduced-motion preferences pause animation.</p>
+        </div>
+        <p class="hint">PNG saves the current frame. Shared links restore the current angle and settings; current-page links adapt to the viewer's screen.</p>
+
+        <div class="button-stack">
+          <button class="primary" id="savePNG" type="button">Save black-and-white PNG</button>
+          <button id="shareSettings" type="button">Copy settings link</button>
+        </div>
+        <div class="share-field" id="shareField" hidden>
+          <label for="shareLink">Settings link</label>
+          <input id="shareLink" type="url" readonly>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </aside>
+  <main class="stage" aria-label="Spiral artwork preview">
+    <canvas id="spiralCanvas" role="img" aria-label="Generated spiral artwork"></canvas>
+  </main>
+
+  <script src="artwork.js"></script>
+  <script src="spiral.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById('spiralCanvas');
+      const context = canvas.getContext('2d');
+      const stage = document.querySelector('.stage');
+      const pageSize = document.getElementById('pageSize');
+      const { pageSizes, pageDimensions, fitCanvas, savePng, copyText } = AhramanArtwork;
+      const { createSpiralPaths, createReferenceMarks, colorNoise, lineWidthAt, pathNormals, varyColor } = AhramanSpiral;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const controls = {
+        turns: document.getElementById('turns'),
+        pitch: document.getElementById('pitch'),
+        growth: document.getElementById('growth'),
+        center: document.getElementById('center'),
+        arms: document.getElementById('arms'),
+        direction: document.getElementById('direction'),
+        wiggle: document.getElementById('wiggle'),
+        wiggleRepeat: document.getElementById('wiggleRepeat'),
+        renderMode: document.getElementById('renderMode'),
+        density: document.getElementById('density'),
+        sides: document.getElementById('sides'),
+        twist: document.getElementById('twist'),
+        lineWidth: document.getElementById('lineWidth'),
+        lineGrowth: document.getElementById('lineGrowth'),
+        lineColor: document.getElementById('lineColor'),
+        colorVariation: document.getElementById('colorVariation'),
+        colorArmMode: document.getElementById('colorArmMode'),
+        noiseSeed: document.getElementById('noiseSeed'),
+        rotationSpeed: document.getElementById('rotationSpeed')
+      };
+      const outputs = {
+        turns: document.getElementById('turnsValue'),
+        density: document.getElementById('densityValue'),
+        sides: document.getElementById('sidesValue'),
+        twist: document.getElementById('twistValue'),
+        pitch: document.getElementById('pitchValue'),
+        growth: document.getElementById('growthValue'),
+        center: document.getElementById('centerValue'),
+        arms: document.getElementById('armsValue'),
+        wiggle: document.getElementById('wiggleValue'),
+        lineWidth: document.getElementById('lineWidthValue'),
+        lineGrowth: document.getElementById('lineGrowthValue'),
+        colorVariation: document.getElementById('colorVariationValue'),
+        rotationSpeed: document.getElementById('rotationSpeedValue')
+      };
+      const methodDescriptions = {
+        archimedean: 'Equal spacing between turns; radius grows by the same amount each rotation.',
+        logarithmic: 'Turns spread farther apart as they move outward, like shells and galaxies.',
+        fermat: 'A sunflower-like curve whose radial spacing increases gradually from the center.'
+      };
+      const methodDescription = document.getElementById('methodDescription');
+      const pitchField = document.getElementById('pitchField');
+      const growthField = document.getElementById('growthField');
+      const status = document.getElementById('status');
+      const shareField = document.getElementById('shareField');
+      const shareLink = document.getElementById('shareLink');
+      let angle = 0;
+      let frame = 0;
+      let lastTimestamp = null;
+      let artworkPath = null;
+      let currentSettings = null;
+
+      function selectedType() {
+        return document.querySelector('input[name="type"]:checked').value;
+      }
+
+      function readNumber(control, name) {
+        const value = control.value.trim() === '' ? NaN : Number(control.value);
+        const minimum = Number(control.min);
+        const maximum = Number(control.max);
+        const step = Number(control.step);
+        const stepMismatch = step > 0 && Math.abs((value - minimum) / step - Math.round((value - minimum) / step)) > 1e-8;
+        if (!Number.isFinite(value) || value < minimum || value > maximum || stepMismatch) {
+          throw new Error(`${name} must be between ${minimum} and ${maximum}.`);
+        }
+        return value;
+      }
+
+      function readSettings() {
+        return {
+          type: selectedType(),
+          turns: readNumber(controls.turns, 'Turns'),
+          pitch: readNumber(controls.pitch, 'Turn spacing'),
+          growth: readNumber(controls.growth, 'Growth per turn'),
+          center: readNumber(controls.center, 'Center radius'),
+          arms: readNumber(controls.arms, 'Arms'),
+          direction: controls.direction.value,
+          wiggle: readNumber(controls.wiggle, 'Wiggle'),
+          wiggleRepeat: controls.wiggleRepeat.checked,
+          renderMode: controls.renderMode.value,
+          density: readNumber(controls.density, 'Detail'),
+          sides: readNumber(controls.sides, 'Polygon sides'),
+          twist: readNumber(controls.twist, 'Twist'),
+          lineWidth: readNumber(controls.lineWidth, 'Line width'),
+          lineGrowth: readNumber(controls.lineGrowth, 'Outer width increase'),
+          lineColor: controls.lineColor.value,
+          colorVariation: readNumber(controls.colorVariation, 'Color variation'),
+          colorArmMode: controls.colorArmMode.value,
+          noiseSeed: readNumber(controls.noiseSeed, 'Noise seed'),
+          rotationSpeed: readNumber(controls.rotationSpeed, 'Rotation speed')
+        };
+      }
+
+      function setStatus(message, kind = '') {
+        status.textContent = message;
+        status.dataset.state = kind;
+        if (kind === 'error' && document.body.classList.contains('settings-collapsed')) {
+          setSettingsOpen(true);
+        }
+      }
+
+      function setSettingsOpen(open) {
+        const toggle = document.getElementById('toggleSettings');
+        document.body.classList.toggle('settings-collapsed', !open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Hide settings' : 'Show settings');
+        toggle.title = open ? 'Hide settings' : 'Show settings';
+        toggle.textContent = open ? '‹' : '›';
+      }
+
+      function updateControls() {
+        const type = selectedType();
+        const classic = controls.renderMode.value === 'lines';
+        document.querySelectorAll('[data-classic-only]').forEach(element => { element.hidden = !classic; });
+        pitchField.hidden = !classic || type === 'logarithmic';
+        growthField.hidden = !classic || type !== 'logarithmic';
+        document.getElementById('densityField').hidden = classic;
+        document.getElementById('sidesField').hidden = controls.renderMode.value !== 'geometric';
+        document.getElementById('twistField').hidden = controls.renderMode.value !== 'geometric';
+        document.getElementById('turnsLabel').textContent = controls.renderMode.value === 'geometric' ? 'Layer groups' : 'Turns';
+        document.getElementById('geometricTurnsHint').hidden = controls.renderMode.value !== 'geometric';
+        document.getElementById('armsField').hidden = !classic && controls.renderMode.value !== 'vortex';
+        document.getElementById('directionField').hidden = controls.renderMode.value === 'rings';
+        methodDescription.textContent = methodDescriptions[type];
+        outputs.turns.value = controls.turns.value;
+        outputs.density.value = controls.density.value;
+        outputs.sides.value = controls.sides.value;
+        outputs.twist.value = `${controls.twist.value}%`;
+        outputs.pitch.value = `${controls.pitch.value}%`;
+        outputs.growth.value = `${controls.growth.value}%`;
+        outputs.center.value = `${controls.center.value}%`;
+        outputs.arms.value = controls.arms.value;
+        outputs.wiggle.value = `${controls.wiggle.value}%`;
+        outputs.lineWidth.value = `${controls.lineWidth.value} px`;
+        outputs.lineGrowth.value = `${controls.lineGrowth.value}%`;
+        outputs.colorVariation.value = `${controls.colorVariation.value}°`;
+        outputs.rotationSpeed.value = `${controls.rotationSpeed.value}°/s`;
+      }
+
+      function createArtworkPath(settings, width, height, printMode = false) {
+        if (['vortex', 'rings', 'ink', 'geometric'].includes(settings.renderMode)) {
+          const buckets = new Map();
+          const unit = Math.min(width, height) / 800;
+          for (const mark of createReferenceMarks(settings, width, height)) {
+            const lineWidth = Math.max(0.35, Math.round(mark.width / unit * 2) / 2) * unit;
+            const opacity = Math.round(mark.opacity * 4) / 4;
+            const key = `${lineWidth}:${opacity}`;
+            if (!buckets.has(key)) buckets.set(key, { path: new Path2D(), lineWidth, opacity });
+            const path = buckets.get(key).path;
+            if (mark.kind === 'arc') {
+              path.moveTo(width / 2 + Math.cos(mark.start) * mark.radius, height / 2 + Math.sin(mark.start) * mark.radius);
+              path.arc(width / 2, height / 2, mark.radius, mark.start, mark.end);
+            } else {
+              path.moveTo(width / 2 + mark.x1, height / 2 + mark.y1);
+              path.lineTo(width / 2 + mark.x2, height / 2 + mark.y2);
+            }
+          }
+          return [...buckets.values()].map(item => ({ ...item, color: printMode ? '#000000' : settings.lineColor }));
+        }
+        const paths = createSpiralPaths({ ...settings, rotation: 0 }, width, height);
+        const buckets = new Map();
+        function bucketFor(turn, arm) {
+          const bucket = settings.colorVariation
+            ? Math.round(colorNoise(settings.noiseSeed, turn, arm, settings.colorArmMode) * 32)
+            : 0;
+          if (!buckets.has(bucket)) {
+            const color = varyColor(settings.lineColor, settings.colorVariation, bucket / 32);
+            const gray = Math.round(color.gray * 190 / 255 * settings.colorVariation / 180);
+            buckets.set(bucket, {
+              path: new Path2D(),
+              color: printMode
+                ? `rgb(${gray} ${gray} ${gray})`
+                : (settings.colorVariation ? `hsl(${color.hue} ${color.saturation}% ${color.lightness}%)` : settings.lineColor)
+            });
+          }
+          return buckets.get(bucket).path;
+        }
+        paths.forEach((points, arm) => {
+          const normals = settings.lineGrowth > 0 ? pathNormals(points) : null;
+          let previousPath;
+          for (let index = 1; index < points.length; index++) {
+            const previous = points[index - 1];
+            const point = points[index];
+            const path = bucketFor((previous.turn + point.turn) / 2, arm);
+            const x1 = previous.x;
+            const y1 = previous.y;
+            const x2 = point.x;
+            const y2 = point.y;
+            if (normals) {
+              const beforeNormal = normals[index - 1];
+              const afterNormal = normals[index];
+              const half1 = lineWidthAt(settings.lineWidth, settings.lineGrowth, previous.progress) / 2;
+              const half2 = lineWidthAt(settings.lineWidth, settings.lineGrowth, point.progress) / 2;
+              const length = Math.hypot(x2 - x1, y2 - y1);
+              const overlap = length ? Math.min(0.75, length / 2) / length : 0;
+              const dx = (x2 - x1) * overlap;
+              const dy = (y2 - y1) * overlap;
+              path.moveTo(x1 - dx + beforeNormal.x * half1, y1 - dy + beforeNormal.y * half1);
+              path.lineTo(x2 + dx + afterNormal.x * half2, y2 + dy + afterNormal.y * half2);
+              path.lineTo(x2 + dx - afterNormal.x * half2, y2 + dy - afterNormal.y * half2);
+              path.lineTo(x1 - dx - beforeNormal.x * half1, y1 - dy - beforeNormal.y * half1);
+              path.closePath();
+            } else {
+              if (path !== previousPath) path.moveTo(x1, y1);
+              path.lineTo(x2, y2);
+            }
+            previousPath = path;
+          }
+        });
+        return [...buckets.values()];
+      }
+
+      function drawSpiral(target, settings, paths, printMode = false) {
+        target.save();
+        target.fillStyle = printMode ? '#ffffff' : '#050505';
+        target.fillRect(0, 0, target.canvas.width, target.canvas.height);
+        target.lineWidth = settings.lineWidth;
+        target.lineCap = 'square';
+        target.lineJoin = 'round';
+        target.translate(target.canvas.width / 2, target.canvas.height / 2);
+        target.rotate(angle * Math.PI / 180);
+        target.translate(-target.canvas.width / 2, -target.canvas.height / 2);
+        for (const item of paths) {
+          target.globalAlpha = item.opacity ?? 1;
+          if (item.lineWidth !== undefined) target.lineWidth = item.lineWidth;
+          target.strokeStyle = item.color;
+          target.fillStyle = target.strokeStyle;
+          if (settings.renderMode === 'lines' && settings.lineGrowth > 0) target.fill(item.path);
+          else target.stroke(item.path);
+        }
+        target.restore();
+      }
+
+      function render() {
+        const settings = readSettings();
+        artworkPath = createArtworkPath(settings, canvas.width, canvas.height);
+        currentSettings = settings;
+        drawSpiral(context, settings, artworkPath);
+        const turnLabel = settings.renderMode === 'geometric'
+          ? (settings.turns === 1 ? 'layer group' : 'layer groups')
+          : (settings.turns === 1 ? 'turn' : 'turns');
+        const armLabel = settings.arms === 1 ? 'arm' : 'arms';
+        const style = controls.renderMode.selectedOptions[0].textContent;
+        const polygonLabel = settings.renderMode === 'geometric' ? ` · ${settings.sides}-sided polygons` : '';
+        canvas.setAttribute('aria-label', `${style} artwork with ${settings.turns} ${turnLabel}${polygonLabel}.`);
+        setStatus(`${style} · ${settings.turns} ${turnLabel}${settings.renderMode === 'vortex' ? ` · ${settings.arms} ${armLabel}` : ''}${polygonLabel}.`);
+      }
+
+      function resizeCanvas() {
+        const current = pageSize.value === 'current';
+        const dimensions = current
+          ? pageDimensions('current', stage)
+          : pageSizes[pageSize.value];
+        if (!dimensions) throw new Error('Choose a valid page size.');
+        const changed = canvas.width !== dimensions.width || canvas.height !== dimensions.height;
+        if (changed) {
+          canvas.width = dimensions.width;
+          canvas.height = dimensions.height;
+        }
+        fitCanvas(canvas, stage, canvas.width, canvas.height, current);
+        if (changed || !currentSettings) render();
+      }
+
+      function setFromParams(params, key, control, invalid) {
+        if (!params.has(key)) return;
+        const rawValue = params.get(key);
+        const value = rawValue === '' ? NaN : Number(rawValue);
+        const minimum = Number(control.min);
+        const maximum = Number(control.max);
+        const step = Number(control.step);
+        const stepMismatch = step > 0 && Math.abs((value - minimum) / step - Math.round((value - minimum) / step)) > 1e-8;
+        if (!Number.isFinite(value) || value < minimum || value > maximum || stepMismatch) {
+          invalid.push(key);
+          return;
+        }
+        control.value = String(value);
+      }
+
+      function restoreSettings() {
+        const params = new URLSearchParams(window.location.search);
+        const invalid = [];
+        if (!params.size) return invalid;
+        if (params.has('page')) {
+          const value = params.get('page');
+          if ([...pageSize.options].some(option => option.value === value)) pageSize.value = value;
+          else invalid.push('page');
+        }
+        if (params.has('type')) {
+          const type = params.get('type');
+          const method = [...document.querySelectorAll('input[name="type"]')].find(input => input.value === type);
+          if (method) method.checked = true;
+          else invalid.push('type');
+        }
+        for (const key of ['turns', 'pitch', 'growth', 'center', 'arms', 'wiggle', 'density', 'sides', 'twist', 'lineWidth', 'lineGrowth',
+          'colorVariation', 'noiseSeed', 'rotationSpeed']) {
+          setFromParams(params, key, controls[key], invalid);
+        }
+        if (params.has('wiggleRepeat')) {
+          const value = params.get('wiggleRepeat');
+          if (value === '1' || value === '0') controls.wiggleRepeat.checked = value === '1';
+          else invalid.push('wiggleRepeat');
+        }
+        if (params.has('rotation')) {
+          const value = params.get('rotation');
+          const rotation = value === '' ? NaN : Number(value);
+          if (Number.isFinite(rotation) && rotation >= 0 && rotation <= 360) angle = rotation % 360;
+          else invalid.push('rotation');
+          if (!params.has('rotationSpeed')) controls.rotationSpeed.value = '0';
+        }
+        if (params.has('direction')) {
+          const direction = params.get('direction');
+          if (direction === 'clockwise' || direction === 'counterclockwise') controls.direction.value = direction;
+          else invalid.push('direction');
+        }
+        if (params.has('lineColor')) {
+          const color = params.get('lineColor');
+          if (/^#[0-9a-f]{6}$/i.test(color)) controls.lineColor.value = color;
+          else invalid.push('lineColor');
+        }
+        if (params.has('renderMode')) {
+          const mode = params.get('renderMode');
+          if (['vortex', 'rings', 'ink', 'geometric', 'lines'].includes(mode)) controls.renderMode.value = mode;
+          else if (['dots', 'bubbles', 'hollow', 'multiple'].includes(mode)) {
+            controls.renderMode.value = 'lines';
+            invalid.push(`${mode} style is no longer available; using Classic`);
+          }
+          else invalid.push('renderMode');
+        } else controls.renderMode.value = 'lines';
+        if (params.has('colorArmMode')) {
+          const mode = params.get('colorArmMode');
+          if (['shared', 'perArm'].includes(mode)) controls.colorArmMode.value = mode;
+          else invalid.push('colorArmMode');
+        }
+        return invalid;
+      }
+
+      function createSettingsUrl() {
+        const settings = readSettings();
+        const params = new URLSearchParams({
+          page: pageSize.value,
+          ...settings,
+          wiggleRepeat: settings.wiggleRepeat ? '1' : '0',
+          rotation: String(angle)
+        });
+        const url = new URL(window.location.href);
+        url.search = params.toString();
+        url.hash = '';
+        return url.toString();
+      }
+
+      async function copySettingsLink() {
+        try {
+          const url = createSettingsUrl();
+          shareLink.value = url;
+          shareField.hidden = false;
+          shareLink.select();
+          await copyText(url, shareLink);
+          setStatus('Settings link copied.', 'success');
+        } catch (error) {
+          if (shareLink.value) {
+            setStatus(`The link is ready below, but could not be copied automatically: ${error.message}`, 'error');
+          } else {
+            setStatus(error.message, 'error');
+          }
+        }
+      }
+
+      async function savePNG() {
+        try {
+          const settings = readSettings();
+          const output = document.createElement('canvas');
+          output.width = canvas.width;
+          output.height = canvas.height;
+          const path = createArtworkPath(settings, output.width, output.height, true);
+          drawSpiral(output.getContext('2d'), settings, path, true);
+          const preset = pageSizes[pageSize.value];
+          await savePng(output, `spiral-${settings.renderMode}-${output.width}x${output.height}.png`, preset && preset.dpi);
+          setStatus(`Saved ${output.width.toLocaleString()} × ${output.height.toLocaleString()} px PNG.`, 'success');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      }
+
+      function handleSettingsChange() {
+        updateControls();
+        try {
+          render();
+          updateAnimation();
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      }
+
+      function animate(timestamp) {
+        frame = 0;
+        if (lastTimestamp !== null) {
+          angle = ((angle + currentSettings.rotationSpeed * (timestamp - lastTimestamp) / 1000) % 360 + 360) % 360;
+          drawSpiral(context, currentSettings, artworkPath);
+        }
+        lastTimestamp = timestamp;
+        frame = requestAnimationFrame(animate);
+      }
+
+      function updateAnimation() {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        lastTimestamp = null;
+        if (currentSettings && currentSettings.rotationSpeed !== 0 && !reducedMotion.matches && !document.hidden) {
+          frame = requestAnimationFrame(animate);
+        }
+      }
+
+      document.querySelectorAll('input[name="type"]').forEach(input => input.addEventListener('change', handleSettingsChange));
+      Object.values(controls).forEach(control => {
+        control.addEventListener(control.type === 'range' ? 'input' : 'change', handleSettingsChange);
+      });
+      pageSize.addEventListener('change', () => {
+        try {
+          resizeCanvas();
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      });
+      document.getElementById('savePNG').addEventListener('click', savePNG);
+      document.getElementById('shareSettings').addEventListener('click', copySettingsLink);
+      document.getElementById('randomizeSeed').addEventListener('click', () => {
+        controls.noiseSeed.value = String(Math.floor(Math.random() * 1000000));
+        handleSettingsChange();
+      });
+      document.getElementById('toggleSettings').addEventListener('click', () => {
+        const open = document.body.classList.contains('settings-collapsed');
+        setSettingsOpen(open);
+      });
+
+      const invalid = restoreSettings();
+      updateControls();
+      try {
+        resizeCanvas();
+      } catch (error) {
+        setStatus(error.message, 'error');
+      }
+      if (invalid.length) setStatus(`Invalid link settings ignored: ${invalid.join(', ')}.`, 'error');
+      updateAnimation();
+      reducedMotion.addEventListener('change', updateAnimation);
+      document.addEventListener('visibilitychange', updateAnimation);
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+          if (pageSize.value === 'current') {
+            try {
+              resizeCanvas();
+            } catch (error) {
+              setStatus(error.message, 'error');
+            }
+          }
+        }).observe(stage);
+      }
+      window.addEventListener('resize', () => {
+        try {
+          if (pageSize.value === 'current') resizeCanvas();
+          else fitCanvas(canvas, stage, canvas.width, canvas.height, false);
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

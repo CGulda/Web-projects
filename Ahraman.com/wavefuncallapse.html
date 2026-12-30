@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1014">
+  <meta name="theme-color" content="#050505">
   <meta name="description" content="Generate a connected-edge road tile grid with Wave Function Collapse.">
   <title>Wave Function Collapse · Ahraman</title>
   <link rel="stylesheet" href="style.css">
@@ -46,7 +46,7 @@
               <option value="6" label="144"></option><option value="7" label="256"></option>
               <option value="8" label="Custom"></option>
             </datalist>
-            <p class="hint" id="cellSizeHint">12 · 24 · 36 · 48 · 64 · 96 · 144 · 256 · Custom. Scroll over the artwork to zoom.</p>
+            <p class="hint" id="cellSizeHint">12 · 24 · 36 · 48 · 64 · 96 · 144 · 256 · Custom. Scroll over the artwork to zoom without regenerating.</p>
           </div>
           <div class="field" id="customCellSizeField" hidden>
             <label for="customCellSize">Custom cell size · px</label>
@@ -91,7 +91,7 @@
             <input id="animated" type="checkbox" checked>
             Animate filling
           </label>
-          <button id="randomize" type="button">Randomize seed</button>
+          <button id="randomize" type="button">Randomize</button>
           <button class="primary" id="generate" type="button">Generate grid</button>
           <button id="savePNG" type="button">Save black-and-white PNG</button>
           <button id="shareSettings" type="button">Copy settings link</button>
@@ -100,6 +100,7 @@
             <input id="settingsLink" type="url" readonly>
           </div>
           <p class="hint" id="gridHint">Cell size is measured in artwork pixels. Mirrored grids start at the center; roads may exit the grid.</p>
+          <p class="hint">Click a tile to change it, or right-click to rotate it; symmetric tiles change too. Keyboard: Space blanks the tile under the pointer, and 1–6 sets that many connections (press again for the next kind or rotation). Neighbours update immediately after a click, or 2 seconds after the last rotation or key press. Generate grid picks a new seed and transforms the current pattern. Scroll zoom keeps edits and grows the pattern outward.</p>
           <p class="hint">Current-page links adapt to available space. Resizing a current-page artwork regenerates it with the same seed.</p>
           <p class="status" id="status" role="status" aria-live="polite"></p>
         </section>
@@ -128,7 +129,8 @@
         toggle.disabled = true;
         return;
       }
-      const { directions, viewportDimensions, generateViewportSteps, randomGenerator, roadPath, hueNoise, createHueLimiter } = AhramanWFC;
+      const { directions, viewportDimensions, generateViewportSteps, randomGenerator, roadPath, hueNoise, createHueLimiter,
+        neighbors, editTile, repairGrid, expandDimensions } = AhramanWFC;
       const canvas = document.getElementById('grid');
       const { pageSizes, pageDimensions, fitCanvas, savePng, copyText } = AhramanArtwork;
       const context = canvas.getContext('2d');
@@ -197,8 +199,18 @@
       let colorPhase = 0;
       let animateColorEnabled = true;
       let repaintingColors = false;
+      let keepingBase = false;
       let zoomTimer = 0;
       let zoomSize = 0;
+      let displaySymmetry = 'random';
+      let pinnedTiles = new Map();
+      let lastEdit = null;
+      let editTimer = 0;
+      let editCount = 0;
+      let transitionColors = null;
+      let transitionFilled = null;
+      let hoverPoint = null;
+      let selectedCell = -1;
 
       function cellSize() {
         const index = Number(sizeInput.value);
@@ -244,6 +256,7 @@
       }
 
       function cellColor(index) {
+        if (transitionColors && !transitionFilled[index]) return transitionColors[index];
         const variation = Number(hueVariationInput.value);
         if (variation === 0) return colorInput.value;
         const hue = hueLimiter.valueForCell(index);
@@ -281,7 +294,8 @@
         if (timestamp - lastColorUpdate >= 100 && (generationComplete || frame)) {
           colorPhase = (timestamp - colorStart) / 2000;
           rebuildHueLimiter();
-          repaintRoadColors();
+          // Transform frames already redraw every road.
+          if (!(transitionColors && frame)) repaintRoadColors();
           lastColorUpdate = timestamp;
         }
         colorFrame = requestAnimationFrame(animateColor);
@@ -344,12 +358,17 @@
         else drawSquares(cells, updates);
       }
 
-      function drawGrid(cells, shape, updates = null) {
+      function drawGrid(cells, shape, updates = null, keepBase = false) {
         if (!updates) {
           outerContext.clearRect(0, 0, artworkWidth, artworkHeight);
           innerContext.clearRect(0, 0, artworkWidth, artworkHeight);
         }
-        paintGrid(cells, shape, updates);
+        keepingBase = keepBase;
+        try {
+          paintGrid(cells, shape, updates);
+        } finally {
+          keepingBase = false;
+        }
         compositeGrid();
       }
 
@@ -358,7 +377,7 @@
         const step = displayCellSize;
         const offsetX = (artworkWidth - step * columns) / 2;
         const offsetY = (artworkHeight - step * rows) / 2;
-        if (!updates && !repaintingColors) {
+        if (!updates && !repaintingColors && !keepingBase) {
           baseContext.fillStyle = '#0d1418';
           baseContext.fillRect(0, 0, artworkWidth, artworkHeight);
           baseContext.strokeStyle = 'rgba(216, 244, 236, 0.13)';
@@ -395,7 +414,7 @@
         const height = side * Math.sqrt(3) / 2;
         const offsetX = (artworkWidth - side * (columns + 1) / 2) / 2;
         const offsetY = (artworkHeight - rows * height) / 2;
-        if (!updates && !repaintingColors) {
+        if (!updates && !repaintingColors && !keepingBase) {
           baseContext.fillStyle = '#0d1418';
           baseContext.fillRect(0, 0, artworkWidth, artworkHeight);
           baseContext.strokeStyle = 'rgba(216, 244, 236, 0.13)';
@@ -444,7 +463,7 @@
           return [artworkWidth / 2 + displayCellSize * (q + r / 2),
             artworkHeight / 2 + displayCellSize * Math.sqrt(3) / 2 * r];
         };
-        if (!updates && !repaintingColors) {
+        if (!updates && !repaintingColors && !keepingBase) {
           baseContext.fillStyle = '#0d1418';
           baseContext.fillRect(0, 0, artworkWidth, artworkHeight);
           // A hex grid repeats after two staggered rows.
@@ -496,6 +515,40 @@
         else displayOrder.forEach(index => drawTile(cells[index], index));
       }
 
+      // Aligns a new grid with the displayed one and maps each new cell to the old cell at the same place, or -1.
+      function alignWithPrevious(dimensions) {
+        const old = displayDimensions;
+        if (dimensions.shape === 'hexagon') {
+          return {
+            dimensions,
+            map: dimensions.positions.map(({ q, r }) => {
+              const index = old.indexByCoordinate.get(`${q},${r}`);
+              return index === undefined ? -1 : index;
+            })
+          };
+        }
+        let { columns, rows } = dimensions;
+        // An extra column/row keeps both grids centred on the same cell edges; triangles also keep orientation.
+        if (dimensions.shape === 'square') {
+          columns += Math.abs(old.columns - columns) % 2;
+          rows += Math.abs(old.rows - rows) % 2;
+        } else if (Math.abs((old.columns - columns) / 2 + (old.rows - rows) / 2) % 2) {
+          columns += 2;
+        }
+        const dx = (old.columns - columns) / 2;
+        const dy = (old.rows - rows) / 2;
+        if (!Number.isInteger(dx) || !Number.isInteger(dy)) return null;
+        const aligned = { ...dimensions, columns, rows, count: columns * rows };
+        return {
+          dimensions: aligned,
+          map: Array.from({ length: aligned.count }, (_, index) => {
+            const column = index % columns + dx;
+            const row = Math.floor(index / columns) + dy;
+            return column >= 0 && column < old.columns && row >= 0 && row < old.rows ? row * old.columns + column : -1;
+          })
+        };
+      }
+
       function generate(event, instant = false) {
         clearTimeout(zoomTimer);
         zoomTimer = 0;
@@ -503,6 +556,10 @@
         generationComplete = false;
         cancelAnimationFrame(frame);
         clearTimeout(generationTimer);
+        clearTimeout(editTimer);
+        editTimer = 0;
+        pinnedTiles = new Map();
+        lastEdit = null;
         frame = 0;
         generationTimer = 0;
         finishAnimation = null;
@@ -523,9 +580,16 @@
           setSettingsOpen(true);
           return;
         }
+        const previousWidth = artworkWidth;
+        const previousHeight = artworkHeight;
         resizeArtwork();
         const shape = shapeInput.value;
-        const dimensions = viewportDimensions(artworkWidth, artworkHeight, selectedSize, shape, symmetryInput.value);
+        const viewport = viewportDimensions(artworkWidth, artworkHeight, selectedSize, shape, symmetryInput.value);
+        // With the same canvas, shape and cell size, the new pattern replaces the old one tile by tile.
+        const alignment = displayDimensions && displayShape === shape && displayCellSize === selectedSize &&
+          artworkWidth === previousWidth && artworkHeight === previousHeight ? alignWithPrevious(viewport) : null;
+        const dimensions = alignment ? alignment.dimensions : viewport;
+        const previous = alignment && alignment.map;
         const count = dimensions.count;
         const description = shape === 'hexagon'
           ? `${count} hexagonal tiles`
@@ -533,21 +597,43 @@
           ? `${dimensions.columns} × ${dimensions.rows} triangular tiles`
           : `${dimensions.columns} × ${dimensions.rows} road grid`;
         const iterator = generateViewportSteps(dimensions, randomGenerator(seed), symmetryInput.value);
+        let previousCells = null;
+        let previousColors = null;
+        let previousOrder = [];
+        if (previous) {
+          previousCells = previous.map(old => old < 0 ? null : displayCells[old]);
+          previousColors = previous.map(old => old < 0 || !displayCells[old] ? null : cellColor(old));
+          const newIndex = new Map();
+          previous.forEach((old, index) => { if (old >= 0) newIndex.set(old, index); });
+          previousOrder = [...new Set(displayOrder)].flatMap(old => newIndex.has(old) ? [newIndex.get(old)] : []);
+        }
+        selectedCell = -1;
         displayCellSize = selectedSize;
         displayDimensions = dimensions;
         displayShape = shape;
-        displayCells = Array(count).fill(null);
-        displayOrder = [];
+        displaySymmetry = symmetryInput.value;
+        displayCells = previousCells || Array(count).fill(null);
+        displayOrder = previousOrder;
+        transitionColors = previousColors;
+        transitionFilled = previous ? new Uint8Array(count) : null;
+        const transforming = Boolean(previous);
+        const newOrder = [];
         fillGroups = [];
         resetColor();
         drawGrid(displayCells, shape);
-        canvas.setAttribute('aria-label', `Generating ${description}`);
-        status.textContent = 'Generating road grid…';
+        canvas.setAttribute('aria-label', `${transforming ? 'Transforming' : 'Generating'} ${description}`);
+        status.textContent = transforming ? 'Transforming road grid…' : 'Generating road grid…';
         status.dataset.state = '';
 
+        let lastAdvance = 0;
+
         function advance(animate) {
-          const batch = animate ? Math.max(1, Math.ceil(count / 480)) : Infinity;
           const started = performance.now();
+          // Full-grid transform frames can be slow to draw; larger batches keep the overall pace.
+          const slowdown = transforming && lastAdvance ? Math.min(30, Math.max(1, (started - lastAdvance) / 17)) : 1;
+          lastAdvance = started;
+          const batch = animate ? Math.max(1, Math.ceil(count / 480 * slowdown)) : Infinity;
+          const budget = 8 * slowdown;
           let processed = 0;
           let complete = false;
           let colorsChanged = false;
@@ -566,13 +652,24 @@
             fillGroups.push(group);
             for (const update of next.value) {
               displayCells[update.index] = update.mask;
-              displayOrder.push(update.index);
+              if (transitionFilled) {
+                // Replaced tiles keep their old draw slot so each cell is drawn once per frame.
+                if (transitionFilled[update.index] === 0 && previousCells[update.index] === null) displayOrder.push(update.index);
+                transitionFilled[update.index] = 1;
+              } else displayOrder.push(update.index);
+              newOrder.push(update.index);
               updates.push(update);
             }
             processed++;
-          } while (processed < batch && performance.now() - started < 8);
-          if (complete) drawGrid(displayCells, shape);
-          else if (animate && colorsChanged) drawGrid(displayCells, shape);
+          } while (processed < batch && performance.now() - started < budget);
+          if (complete) {
+            displayOrder = newOrder;
+            transitionColors = null;
+            transitionFilled = null;
+            drawGrid(displayCells, shape);
+          }
+          // Old tiles must be cleared when replaced, so transforms redraw the whole grid.
+          else if (animate && (colorsChanged || transforming)) drawGrid(displayCells, shape, null, true);
           else if (animate) drawGrid(displayCells, shape, updates);
           else paintGrid(displayCells, shape, updates);
           if (complete) {
@@ -580,7 +677,7 @@
             frame = 0;
             finishAnimation = null;
             canvas.setAttribute('aria-label', `Generated ${description}`);
-            status.textContent = linkWarning || `${description} generated.`;
+            status.textContent = linkWarning || `${description} ${transforming ? 'transformed' : 'generated'}.`;
             status.dataset.state = linkWarning ? 'error' : 'success';
           } else if (animate) {
             frame = requestAnimationFrame(() => run(true));
@@ -729,7 +826,7 @@
       }
 
       async function savePNG() {
-        if (!displayDimensions || !generationComplete || zoomTimer) {
+        if (!displayDimensions || !generationComplete || zoomTimer || editTimer) {
           status.textContent = 'Wait for the grid to finish generating before saving.';
           status.dataset.state = 'error';
           setSettingsOpen(true);
@@ -760,7 +857,200 @@
         }
       }
 
+      function cellAtPoint(clientX, clientY) {
+        const bounds = canvas.getBoundingClientRect();
+        const x = (clientX - bounds.left) / bounds.width * artworkWidth;
+        const y = (clientY - bounds.top) / bounds.height * artworkHeight;
+        if (x < 0 || y < 0 || x > artworkWidth || y > artworkHeight) return -1;
+        if (displayShape === 'hexagon') {
+          const r = (y - artworkHeight / 2) / (displayCellSize * Math.sqrt(3) / 2);
+          const q = (x - artworkWidth / 2) / displayCellSize - r / 2;
+          let roundedQ = Math.round(q);
+          let roundedR = Math.round(r);
+          const roundedS = Math.round(-q - r);
+          const [dq, dr, ds] = [Math.abs(roundedQ - q), Math.abs(roundedR - r), Math.abs(roundedS + q + r)];
+          if (dq > dr && dq > ds) roundedQ = -roundedR - roundedS;
+          else if (dr > ds) roundedR = -roundedQ - roundedS;
+          const index = displayDimensions.indexByCoordinate.get(`${roundedQ},${roundedR}`);
+          return index === undefined ? -1 : index;
+        }
+        const { columns, rows } = displayDimensions;
+        if (displayShape === 'square') {
+          const column = Math.floor((x - (artworkWidth - displayCellSize * columns) / 2) / displayCellSize);
+          const row = Math.floor((y - (artworkHeight - displayCellSize * rows) / 2) / displayCellSize);
+          return column >= 0 && column < columns && row >= 0 && row < rows ? row * columns + column : -1;
+        }
+        const side = displayCellSize;
+        const height = side * Math.sqrt(3) / 2;
+        const offsetX = (artworkWidth - side * (columns + 1) / 2) / 2;
+        const offsetY = (artworkHeight - rows * height) / 2;
+        const row = Math.floor((y - offsetY) / height);
+        if (row < 0 || row >= rows) return -1;
+        const depth = (y - offsetY) / height - row;
+        const near = Math.floor((x - offsetX) / (side / 2));
+        for (const column of [near, near - 1]) {
+          if (column < 0 || column >= columns) continue;
+          const up = (column + row) % 2 === 0;
+          if (Math.abs(x - offsetX - column * side / 2 - side / 2) <= side / 2 * (up ? depth : 1 - depth)) {
+            return row * columns + column;
+          }
+        }
+        return -1;
+      }
+
+      function repairEdits() {
+        editTimer = 0;
+        const random = randomGenerator((Number(seedInput.value) + ++editCount * 7919) >>> 0);
+        let result;
+        try {
+          result = repairGrid(displayDimensions, displayCells, pinnedTiles, random, displaySymmetry);
+        } catch (error) {
+          try {
+            // Older edits may block the newest one; keep the latest change and retry.
+            pinnedTiles = new Map(lastEdit);
+            result = repairGrid(displayDimensions, displayCells, pinnedTiles, random, displaySymmetry);
+          } catch (retryError) {
+            status.textContent = `Could not match the edited tiles: ${retryError.message}`;
+            status.dataset.state = 'error';
+            return;
+          }
+        }
+        displayCells = result.masks;
+        drawGrid(displayCells, displayShape);
+        status.textContent = `Neighbours updated; ${result.changed.length} tile${result.changed.length === 1 ? '' : 's'} changed.`;
+        status.dataset.state = 'success';
+      }
+
+      function editAt(event, action) {
+        if (!displayDimensions || !generationComplete || zoomTimer) return;
+        const index = cellAtPoint(event.clientX, event.clientY);
+        if (index >= 0) applyEdit(index, action);
+      }
+
+      function applyEdit(index, action) {
+        selectedCell = index;
+        const group = editTile(index, displayCells, displayDimensions, displaySymmetry, action);
+        if (!group) {
+          const mask = displayCells[index];
+          let connections = 0;
+          for (let bits = mask; bits; bits &= bits - 1) connections++;
+          const unchanged = (action === 'rotate' || action === connections) &&
+            AhramanWFC.rotateMask(mask, displayShape) === mask;
+          status.textContent = action === 0 && mask === 0
+            ? 'This tile is already blank.'
+            : unchanged
+            ? 'This tile looks the same when rotated.'
+            : typeof action === 'number'
+            ? `No ${action ? `${action}-connection` : 'blank'} tile fits here while keeping the selected symmetry.`
+            : `This tile cannot ${action === 'rotate' ? 'rotate' : 'change'} while keeping the selected symmetry.`;
+          status.dataset.state = 'error';
+          return;
+        }
+        for (const [member, mask] of group) {
+          displayCells[member] = mask;
+          pinnedTiles.set(member, mask);
+          for (const neighbor of neighbors(member, displayDimensions, displayShape)) {
+            const other = pinnedTiles.get(neighbor.index);
+            if (other !== undefined && !group.has(neighbor.index) &&
+                Boolean(mask & neighbor.direction.bit) !== Boolean(other & neighbor.direction.opposite)) {
+              pinnedTiles.delete(neighbor.index);
+            }
+          }
+        }
+        lastEdit = group;
+        clearTimeout(editTimer);
+        if (action === 'change') {
+          repairEdits();
+          return;
+        }
+        drawGrid(displayCells, displayShape);
+        status.textContent = action === 'rotate'
+          ? 'Tile rotated; neighbours update 2 seconds after the last rotation.'
+          : `Tile set to ${action ? `${action} connection${action === 1 ? '' : 's'}` : 'blank'}; neighbours update 2 seconds after the last key press.`;
+        status.dataset.state = '';
+        editTimer = setTimeout(repairEdits, 2000);
+      }
+
+      function editWithKey(event) {
+        if (event.ctrlKey || event.altKey || event.metaKey || event.repeat ||
+            (event.target instanceof Element && event.target.closest('input, select, textarea, button, a, [contenteditable]'))) return;
+        const count = event.code === 'Space' ? 0 : /^[1-6]$/.test(event.key) ? Number(event.key) : -1;
+        if (count < 0 || !displayDimensions) return;
+        event.preventDefault();
+        if (!generationComplete || zoomTimer) return;
+        const maximum = displayShape === 'hexagon' ? 6 : displayShape === 'triangle' ? 3 : 4;
+        if (count > maximum) {
+          status.textContent = `${displayShape === 'triangle' ? 'Triangle' : 'Square'} tiles have at most ${maximum} connections.`;
+          status.dataset.state = 'error';
+          return;
+        }
+        // Prefer the tile under the pointer, then the last edited tile, then the centre tile.
+        let index = hoverPoint ? cellAtPoint(hoverPoint.x, hoverPoint.y) : -1;
+        if (index < 0) index = selectedCell;
+        if (index < 0) {
+          const bounds = canvas.getBoundingClientRect();
+          index = cellAtPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+        }
+        if (index >= 0) applyEdit(index, count);
+      }
+
+      function rescale() {
+        zoomTimer = 0;
+        canvas.style.transform = '';
+        if (!displayDimensions || !generationComplete) {
+          generate(undefined, true);
+          return;
+        }
+        if (editTimer) {
+          clearTimeout(editTimer);
+          repairEdits();
+        }
+        const size = Math.round(zoomSize);
+        try {
+          const expansion = expandDimensions(displayDimensions, displayCells, artworkWidth, artworkHeight, size, displaySymmetry);
+          const { indexMap } = expansion;
+          const remap = map => new Map([...map].map(([index, mask]) => [indexMap[index], mask]));
+          const pins = remap(pinnedTiles);
+          const random = randomGenerator((Number(seedInput.value) + ++editCount * 7919) >>> 0);
+          const result = repairGrid(expansion.dimensions, expansion.masks, pins, random, displaySymmetry);
+          const added = result.groups
+            .map(group => group.filter(index => expansion.masks[index] === null))
+            .filter(group => group.length);
+          pinnedTiles = pins;
+          if (lastEdit) lastEdit = remap(lastEdit);
+          if (selectedCell >= 0) selectedCell = indexMap[selectedCell];
+          fillGroups = [...fillGroups.map(group => group.map(index => indexMap[index])), ...added];
+          displayOrder = [...displayOrder.map(index => indexMap[index]), ...added.flat()];
+          displayDimensions = expansion.dimensions;
+          displayCells = result.masks;
+          displayCellSize = size;
+          rebuildHueLimiter();
+          drawGrid(displayCells, displayShape);
+          const addedCount = added.reduce((total, group) => total + group.length, 0);
+          status.textContent = addedCount
+            ? `Zoomed to ${size} px; ${addedCount} tiles added around the pattern.`
+            : `Zoomed to ${size} px.`;
+          status.dataset.state = 'success';
+        } catch (error) {
+          status.textContent = `Could not extend the pattern: ${error.message}`;
+          status.dataset.state = 'error';
+          drawGrid(displayCells, displayShape);
+        }
+      }
+
       settingsPanel.addEventListener('change', () => { linkWarning = ''; }, true);
+      stage.addEventListener('click', event => {
+        if (event.button === 0) editAt(event, 'change');
+      });
+      stage.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        editAt(event, 'rotate');
+      });
+      stage.addEventListener('pointermove', event => {
+        hoverPoint = event.pointerType === 'mouse' ? { x: event.clientX, y: event.clientY } : null;
+      });
+      stage.addEventListener('pointerleave', () => { hoverPoint = null; });
+      document.addEventListener('keydown', editWithKey);
       stage.addEventListener('wheel', event => {
         if (event.ctrlKey || event.metaKey || !event.deltaY) return;
         event.preventDefault();
@@ -782,10 +1072,10 @@
         customSizeInput.value = String(Math.round(zoomSize));
         updateSizeLabel();
         if (displayDimensions) canvas.style.transform = `scale(${zoomSize / displayCellSize})`;
-        status.textContent = 'Zooming; the grid will regenerate when scrolling stops.';
+        status.textContent = 'Zooming; the pattern will redraw when scrolling stops.';
         status.dataset.state = '';
         clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => generate(undefined, true), 150);
+        zoomTimer = setTimeout(rescale, 150);
       }, { passive: false });
       pageSize.addEventListener('change', generate);
       sizeInput.addEventListener('input', updateSizeLabel);
@@ -841,13 +1131,42 @@
       });
       document.addEventListener('visibilitychange', resetColor);
       document.getElementById('randomize').addEventListener('click', () => {
+        const pick = (min, max, step = 1) => min + step * Math.floor(Math.random() * ((max - min) / step + 1));
         const currentSeed = Number(seedInput.value);
         let nextSeed = Math.floor(Math.random() * 1000000);
         if (nextSeed === currentSeed) nextSeed = (nextSeed + 1) % 1000000;
         seedInput.value = String(nextSeed);
+        const hue = Math.random() * 360;
+        const saturation = pick(55, 95) / 100;
+        const lightness = pick(50, 72) / 100;
+        const channel = offset => {
+          const k = (offset + hue / 30) % 12;
+          const value = lightness - saturation * Math.min(lightness, 1 - lightness) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+          return Math.round(value * 255).toString(16).padStart(2, '0');
+        };
+        colorInput.value = `#${channel(0)}${channel(8)}${channel(4)}`;
+        hueVariationInput.value = String(pick(0, 180));
+        sizeInput.value = String(pick(1, sizePresets.length - 1));
+        shapeInput.value = ['triangle', 'square', 'hexagon'][pick(0, 2)];
+        updateSymmetryOptions();
+        previousShape = shapeInput.value;
+        const symmetries = [...symmetryInput.options].filter(option => !option.disabled).map(option => option.value);
+        symmetryInput.value = symmetries[pick(0, symmetries.length - 1)];
+        widthInput.value = String(pick(4, 80, 2));
+        innerWidthInput.value = String(pick(0, 90, 5));
+        linkWarning = '';
+        updateSizeLabel();
+        updateGridHint();
+        updatePathStyle();
         generate();
       });
-      document.getElementById('generate').addEventListener('click', generate);
+      document.getElementById('generate').addEventListener('click', () => {
+        let nextSeed = Math.floor(Math.random() * 1000000);
+        if (nextSeed === Number(seedInput.value)) nextSeed = (nextSeed + 1) % 1000000;
+        seedInput.value = String(nextSeed);
+        linkWarning = '';
+        generate();
+      });
       document.getElementById('savePNG').addEventListener('click', savePNG);
       document.getElementById('shareSettings').addEventListener('click', copySettingsLink);
       const invalidLinkSettings = restoreSettings();

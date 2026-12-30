@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1014">
+  <meta name="theme-color" content="#050505">
   <meta name="description" content="Generate square, circular, hexagonal, and triangular mazes with print-ready PNG export.">
   <title>Maze Generator · Ahraman</title>
   <link rel="stylesheet" href="style.css">
@@ -1091,7 +1091,7 @@
         if (!maze) return;
         const { width, height } = maze;
         target.save();
-        target.fillStyle = printMode ? '#ffffff' : '#111922';
+        target.fillStyle = printMode ? '#ffffff' : '#050505';
         target.fillRect(0, 0, width, height);
         if (printMode) {
           const margin = Math.round(Math.min(width, height) * 0.03);
@@ -1099,7 +1099,7 @@
           target.translate((width - width * scale) / 2, (height - height * scale) / 2);
           target.scale(scale, scale);
         }
-        target.strokeStyle = printMode ? '#000000' : '#dce8ed';
+        target.strokeStyle = printMode ? '#000000' : '#d8d5ca';
         target.lineWidth = maze.thickness;
         target.lineCap = 'square';
         target.lineJoin = 'round';
@@ -1298,7 +1298,7 @@
           if (index === 0) target.moveTo(point.x, point.y);
           else target.lineTo(point.x, point.y);
         });
-        target.strokeStyle = printMode ? '#000000' : '#73e5c4';
+        target.strokeStyle = printMode ? '#000000' : '#a98518';
         target.lineWidth = Math.max(2.5, maze.thickness * 1.5);
         target.lineCap = 'round';
         target.lineJoin = 'round';
@@ -1315,7 +1315,7 @@
         const radius = Math.max(4, maze.thickness * 1.5);
         target.beginPath();
         target.arc(point.x, point.y, radius, 0, Math.PI * 2);
-        target.fillStyle = printMode ? '#000000' : isStart ? '#73e5c4' : '#f5b971';
+        target.fillStyle = printMode ? '#000000' : isStart ? '#a98518' : '#c39b22';
         target.fill();
       }
 

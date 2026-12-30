@@ -1,27 +1,27 @@
 :root {
   color-scheme: dark;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   color: var(--text);
   background: var(--app-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --app-bg: #0b1014;
-  --panel: #11191d;
-  --panel-raised: #171f24;
-  --control-bg: #0d1418;
-  --text: #eef4f1;
-  --text-strong: #f3f7fa;
-  --text-muted: #9aa8a6;
-  --accent: #73e5c4;
-  --accent-hover: #91efd4;
-  --border: rgb(216 244 236 / 13%);
-  --border-strong: rgb(115 229 196 / 42%);
+  --app-bg: #050505;
+  --panel: #0b0b09;
+  --panel-raised: #14130e;
+  --control-bg: #080808;
+  --text: #dedbd1;
+  --text-strong: #f2efe5;
+  --text-muted: #8d8a80;
+  --accent: #a98518;
+  --accent-hover: #c39b22;
+  --border: rgb(217 177 52 / 18%);
+  --border-strong: rgb(217 177 52 / 48%);
   --focus-ring: 0 0 0 2px var(--app-bg), 0 0 0 4px var(--accent);
   --space-sm: 8px;
   --space-md: 16px;
   --space-lg: 24px;
-  --radius-control: 9px;
-  --radius-panel: 17px;
+  --radius-control: 2px;
+  --radius-panel: 2px;
 }
 
 * { box-sizing: border-box; }
@@ -48,19 +48,18 @@ button {
   font-size: 0.9rem;
   font-weight: 650;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 button:hover {
-  transform: translateY(-1px);
   border-color: var(--border-strong);
-  background: #202c30;
+  background: #211d10;
 }
 
 button.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #10211e;
+  color: #090909;
 }
 
 button.primary:hover {
@@ -117,9 +116,8 @@ canvas:focus-visible {
 
 .app-control-panel {
   border-color: var(--border);
-  background: rgb(17 25 29 / 96%);
+  background: rgb(10 10 9 / 98%);
   color: var(--text);
-  backdrop-filter: blur(16px);
 }
 
 .app-control-panel label {
@@ -159,7 +157,6 @@ canvas:focus-visible {
   overflow: auto;
   padding: 16px;
   border-right: 1px solid var(--border);
-  box-shadow: 12px 0 32px rgb(0 0 0 / 12%);
 }
 .tool-workspace .sidebar-top {
   position: sticky;
@@ -169,7 +166,7 @@ canvas:focus-visible {
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  background: rgb(17 25 29 / 97%);
+  background: rgb(10 10 9 / 98%);
 }
 .tool-workspace .sidebar-toggle {
   display: grid;
@@ -182,7 +179,7 @@ canvas:focus-visible {
   color: var(--accent);
   font-size: 1.1rem;
 }
-.tool-workspace .sidebar-title { margin: 0; font-size: 1.35rem; letter-spacing: -0.04em; }
+.tool-workspace .sidebar-title { margin: 0; font-size: 1.05rem; letter-spacing: 0; }
 .tool-workspace .sidebar-content { display: flex; flex: 0 0 auto; flex-direction: column; gap: 20px; }
 .tool-workspace .sidebar-content[hidden],
 .tool-workspace.settings-collapsed .sidebar-content { display: none; }
@@ -232,21 +229,28 @@ canvas:focus-visible {
 
 .wfc-tool .stage,
 .mesh-tool .stage { display: grid; place-items: center; }
-.wfc-tool .stage { background: #0d1418; }
+.wfc-tool .stage { background: #050505; }
 .wfc-tool canvas,
 .mesh-tool canvas { width: 100%; height: 100%; }
+.wfc-tool canvas { cursor: pointer; }
 .maze-tool .stage {
   display: grid;
   place-items: center;
-  background-color: #111922;
-  background-image: radial-gradient(#344351 0.7px, transparent 0.7px);
-  background-size: 22px 22px;
+  background-color: #050505;
+  background-image:
+    linear-gradient(rgb(217 177 52 / 3%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(217 177 52 / 3%) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 .maze-tool canvas { max-width: 100%; max-height: 100%; }
 .maze-tool .resolution-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .maze-tool .button-stack { display: grid; gap: 10px; }
 .mesh-tool .stage {
-  background: radial-gradient(ellipse at 48% 45%, rgb(33 82 75 / 14%), transparent 58%), #090e12;
+  background-color: #050505;
+  background-image:
+    linear-gradient(rgb(217 177 52 / 3%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(217 177 52 / 3%) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 .mesh-tool .palette-fields { display: grid; gap: 15px; }
 .mesh-tool .toggle-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
@@ -257,14 +261,14 @@ canvas:focus-visible {
   gap: 8px;
   padding: 7px 9px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  color: #dce8e3;
+  border-radius: var(--radius-control);
+  color: var(--text);
   font-size: 0.78rem;
   cursor: pointer;
 }
 .mesh-tool .section-heading {
   margin: 2px 0 0;
-  color: #85938f;
+  color: var(--text-muted);
   font-size: 0.69rem;
   font-weight: 700;
   letter-spacing: 0.13em;
@@ -275,6 +279,66 @@ canvas:focus-visible {
 .mesh-tool .button-stack { display: grid; gap: 8px; }
 .mesh-tool .share-field { display: grid; gap: 7px; }
 .mesh-tool .share-field input { width: 100%; font-size: 0.72rem; }
+.spiral-tool .stage {
+  display: grid;
+  place-items: center;
+  background-color: #050505;
+  background-image:
+    linear-gradient(rgb(217 177 52 / 3%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(217 177 52 / 3%) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.spiral-tool .section-heading {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.spiral-tool .method-picker { position: relative; }
+.spiral-tool .spiral-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.spiral-tool .spiral-method {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 42px;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.68rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.spiral-tool .spiral-method input { width: 14px; height: 14px; flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
+.spiral-tool .spiral-method:hover,
+.spiral-tool .spiral-method:focus-within { border-color: var(--border-strong); }
+.spiral-tool .spiral-method:focus-within { outline: none; box-shadow: var(--focus-ring); }
+.spiral-tool .spiral-method:hover::after,
+.spiral-tool .spiral-method:focus-within::after {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 32px));
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  background: #14130e;
+  color: var(--text-strong);
+  content: attr(data-tooltip);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.spiral-tool .method-description { min-height: 2.8em; }
+.spiral-tool .field > .check-row { justify-content: flex-start; }
+.spiral-tool .button-stack { display: grid; gap: 8px; }
+.spiral-tool .share-field { display: grid; gap: 7px; }
+.spiral-tool .share-field input { width: 100%; font-size: 0.72rem; }
 
 @media (max-width: 720px) {
   .tool-workspace .sidebar {
@@ -303,6 +367,7 @@ canvas:focus-visible {
   .tool-workspace .controls > .preset-grid,
   .tool-workspace .controls > .toggle-grid { grid-column: 1 / -1; }
   .mesh-tool .controls > .palette-fields { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .spiral-tool .controls > .method-picker { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
   .tool-workspace .controls { grid-template-columns: 1fr; }

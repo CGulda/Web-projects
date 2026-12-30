@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { createHueLimiter, generateGrid, generateSteps, generateViewportSteps, gridDimensions, gridSizeForCellSize, hexTiles, hexVariants, hueNoise, spatialHueNoise, neighbors, randomGenerator, roadPath, triangleTiles, triangleVariants, variants, viewportDimensions } from './wavefuncallapse.mjs';
+import { conflictingCells, createHueLimiter, editTile, expandDimensions, generateGrid, generateSteps, generateViewportSteps, gridDimensions, gridSizeForCellSize, hexTiles, hexVariants, hueNoise, spatialHueNoise, neighbors, randomGenerator, repairGrid, roadPath, rotateMask, symmetricEdit, triangleTiles, triangleVariants, variants, viewportDimensions } from './wavefuncallapse.mjs';
 import './artwork.js';
 
 function seededRandom(seed) {
@@ -108,6 +108,97 @@ test('hue limits hold throughout generation for every shape and symmetry', () =>
       }
     }
   }
+});
+
+test('edited tiles and their symmetric images are kept while neighbours are repaired', () => {
+  for (const [shape, symmetry] of [['square', 'symmetric'], ['triangle', 'mirror'], ['hexagon', 'hexagonal'], ['hexagon', 'random']]) {
+    const dimensions = viewportDimensions(360, 280, 36, shape, symmetry);
+    const masks = [];
+    for (const updates of generateViewportSteps(dimensions, randomGenerator(5), symmetry)) {
+      for (const { index, mask } of updates) masks[index] = mask;
+    }
+    const pinned = new Map();
+    for (const [index, action] of [[7, 'change'], [7, 'change'], [Math.floor(dimensions.count / 3), 'rotate']]) {
+      const group = editTile(index, masks, dimensions, symmetry, action);
+      if (!group) continue;
+      for (const [member, mask] of group) {
+        masks[member] = mask;
+        pinned.set(member, mask);
+      }
+    }
+    assert.ok(pinned.size > 0, `${shape} ${symmetry} accepted an edit`);
+    const { masks: repaired } = repairGrid(dimensions, masks, pinned, randomGenerator(9), symmetry);
+    assert.equal(conflictingCells(repaired, dimensions).size, 0);
+    for (const [index, mask] of pinned) assert.equal(repaired[index], mask);
+    for (let index = 0; index < dimensions.count; index++) {
+      for (const [member, mask] of symmetricEdit(index, repaired[index], dimensions, symmetry)) {
+        assert.equal(repaired[member], mask);
+      }
+    }
+  }
+});
+
+test('zooming out grows the grid outward around unchanged existing tiles', () => {
+  for (const [shape, symmetry] of [['square', 'symmetric'], ['triangle', 'mirror'], ['hexagon', 'hexagonal'], ['hexagon', 'symmetric']]) {
+    const dimensions = viewportDimensions(300, 220, 48, shape, symmetry);
+    const masks = [];
+    for (const updates of generateViewportSteps(dimensions, randomGenerator(3), symmetry)) {
+      for (const { index, mask } of updates) masks[index] = mask;
+    }
+    const expansion = expandDimensions(dimensions, masks, 300, 220, 24, symmetry);
+    assert.ok(expansion.dimensions.count > dimensions.count);
+    const { masks: grown, groups } = repairGrid(expansion.dimensions, expansion.masks, new Map(), randomGenerator(4), symmetry);
+    masks.forEach((mask, index) => assert.equal(grown[expansion.indexMap[index]], mask));
+    assert.equal(conflictingCells(grown, expansion.dimensions).size, 0);
+    assert.equal(groups.flat().length, expansion.dimensions.count - dimensions.count);
+    for (let index = 0; index < expansion.dimensions.count; index++) {
+      for (const [member, mask] of symmetricEdit(index, grown[index], expansion.dimensions, symmetry)) {
+        assert.equal(grown[member], mask);
+      }
+    }
+    if (shape === 'triangle') {
+      masks.forEach((_, index) => {
+        const next = expansion.indexMap[index];
+        const columns = expansion.dimensions.columns;
+        assert.equal(((index % dimensions.columns) + Math.floor(index / dimensions.columns)) % 2,
+          ((next % columns) + Math.floor(next / columns)) % 2);
+      });
+    }
+  }
+});
+
+test('rotation cycles each tile shape through its own orientations', () => {
+  assert.equal(rotateMask(1, 'square'), 2);
+  assert.equal(rotateMask(4, 'triangle'), 1);
+  assert.equal(rotateMask(32, 'hexagon'), 1);
+  const dimensions = viewportDimensions(200, 200, 40, 'hexagon', 'random');
+  const masks = Array(dimensions.count).fill(0);
+  masks[0] = 1;
+  assert.equal(editTile(0, masks, dimensions, 'random', 'rotate').get(0), 2);
+  assert.equal(editTile(0, masks, dimensions, 'random', 'change').get(0), 3);
+});
+
+test('connection-count edits switch tile kind, or rotate when the count has one kind', () => {
+  const hex = viewportDimensions(200, 200, 40, 'hexagon', 'random');
+  const masks = Array(hex.count).fill(0);
+  masks[0] = 1;
+  assert.equal(editTile(0, masks, hex, 'random', 1).get(0), 2);
+  assert.equal(editTile(0, masks, hex, 'random', 2).get(0), 3);
+  masks[0] = 3;
+  assert.equal(editTile(0, masks, hex, 'random', 2).get(0), 5);
+  assert.equal(editTile(0, masks, hex, 'random', 0).get(0), 0);
+  const square = viewportDimensions(200, 200, 40, 'square');
+  const squareMasks = Array(square.count).fill(0);
+  squareMasks[0] = 5;
+  assert.equal(editTile(0, squareMasks, square, 'random', 2).get(0), 3);
+  squareMasks[0] = 3;
+  assert.equal(editTile(0, squareMasks, square, 'random', 2).get(0), 5);
+  const triangle = viewportDimensions(200, 200, 40, 'triangle');
+  const triangleMasks = Array(triangle.count).fill(0);
+  triangleMasks[0] = 3;
+  assert.equal(editTile(0, triangleMasks, triangle, 'random', 2).get(0), 6);
+  triangleMasks[0] = 0;
+  assert.equal(editTile(0, triangleMasks, triangle, 'random', 0), null);
 });
 
 test('hexagonal kaleidoscope preserves rotation, reflection, and matching edges', () => {

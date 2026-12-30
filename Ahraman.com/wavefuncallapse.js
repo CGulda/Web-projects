@@ -487,6 +487,268 @@ function* generateDimensionSteps(dimensions, random, symmetry, shape) {
   }
 }
 
+function shapeVariants(shape) {
+  return shape === 'triangle' ? triangleVariants : shape === 'hexagon' ? hexVariants : variants;
+}
+
+function rotateMask(mask, shape) {
+  if (shape === 'hexagon') return rotateHex(mask);
+  if (shape === 'triangle') return ((mask << 1) & 7) | (mask >> 2);
+  return ((mask << 1) & 15) | (mask >> 3);
+}
+
+function rotationsOf(mask, shape) {
+  const result = [mask];
+  for (let next = rotateMask(mask, shape); next !== mask; next = rotateMask(next, shape)) result.push(next);
+  return result;
+}
+
+function tileClasses(shape) {
+  const seen = new Set();
+  const classes = [];
+  const masks = [...shapeVariants(shape)].sort((a, b) => countBits(a) - countBits(b) || a - b);
+  for (const mask of masks) {
+    if (seen.has(mask)) continue;
+    const rotations = rotationsOf(mask, shape);
+    rotations.forEach(rotation => seen.add(rotation));
+    classes.push(rotations);
+  }
+  return classes;
+}
+
+function shuffle(items, random) {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+
+function countBits(mask) {
+  let count = 0;
+  for (; mask; mask &= mask - 1) count++;
+  return count;
+}
+
+function edgesMatch(mask, neighborMask, direction) {
+  return Boolean(mask & direction.bit) === Boolean(neighborMask & direction.opposite);
+}
+
+// Applies a tile to a cell and all its symmetric images, or returns null if symmetry forbids it.
+function symmetricEdit(index, mask, dimensions, symmetry) {
+  const shape = dimensions.shape;
+  const group = new Map();
+  for (const reflection of reflections(index, dimensions, symmetry, shape)) {
+    const reflected = reflectMask(mask, reflection.flipX, reflection.flipY, shape, reflection.rotation);
+    if (group.has(reflection.index) && group.get(reflection.index) !== reflected) return null;
+    group.set(reflection.index, reflected);
+  }
+  for (const [member, memberMask] of group) {
+    for (const neighbor of neighbors(member, dimensions, shape)) {
+      if (group.has(neighbor.index) && !edgesMatch(memberMask, group.get(neighbor.index), neighbor.direction)) return null;
+    }
+  }
+  return group;
+}
+
+// A numeric action picks a tile with that many connections: the next tile kind, or the next
+// rotation when only one kind has that count.
+function editCandidates(mask, shape, action) {
+  if (action === 'rotate') return rotationsOf(mask, shape).slice(1);
+  if (typeof action === 'number') {
+    const kinds = tileClasses(shape).filter(rotations => countBits(rotations[0]) === action);
+    const current = kinds.findIndex(rotations => rotations.includes(mask));
+    if (current < 0) return kinds.flat();
+    if (kinds.length === 1) return rotationsOf(mask, shape).slice(1);
+    const candidates = [];
+    for (let offset = 1; offset < kinds.length; offset++) candidates.push(...kinds[(current + offset) % kinds.length]);
+    return candidates;
+  }
+  const classes = tileClasses(shape);
+  const current = classes.findIndex(rotations => rotations.includes(mask));
+  const candidates = [];
+  for (let offset = 1; offset < classes.length; offset++) {
+    candidates.push(...classes[(current + offset) % classes.length]);
+  }
+  return candidates;
+}
+
+function editTile(index, masks, dimensions, symmetry, action) {
+  for (const candidate of editCandidates(masks[index], dimensions.shape, action)) {
+    const group = symmetricEdit(index, candidate, dimensions, symmetry);
+    if (group) return group;
+  }
+  return null;
+}
+
+function conflictingCells(masks, dimensions) {
+  const result = new Set();
+  for (let index = 0; index < dimensions.count; index++) {
+    if (masks[index] == null) continue;
+    for (const neighbor of neighbors(index, dimensions, dimensions.shape)) {
+      if (masks[neighbor.index] != null && !edgesMatch(masks[index], masks[neighbor.index], neighbor.direction)) {
+        result.add(index);
+        result.add(neighbor.index);
+      }
+    }
+  }
+  return result;
+}
+
+// Grows a filled grid to cover a viewport without moving existing cells; new cells are null.
+function expandDimensions(dimensions, masks, width, height, cellSize, symmetry = 'random') {
+  const shape = dimensions.shape;
+  const needed = viewportDimensions(width, height, cellSize, shape, symmetry);
+  if (shape === 'hexagon') {
+    const positions = [...dimensions.positions];
+    const indexByCoordinate = new Map(dimensions.indexByCoordinate);
+    for (const { q, r } of needed.positions) {
+      const key = `${q},${r}`;
+      if (indexByCoordinate.has(key)) continue;
+      indexByCoordinate.set(key, positions.length);
+      positions.push({ q, r });
+    }
+    const expanded = { ...dimensions, positions, indexByCoordinate, count: positions.length };
+    if (needed.radius !== undefined) expanded.radius = Math.max(dimensions.radius || 0, needed.radius);
+    const result = Array(expanded.count).fill(null);
+    masks.forEach((mask, index) => { result[index] = mask; });
+    return { dimensions: expanded, masks: result, indexMap: masks.map((_, index) => index) };
+  }
+  // Even triangle padding keeps each cell's up/down orientation.
+  const pad = (target, current) => {
+    const side = Math.ceil(Math.max(0, target - current) / 2);
+    return shape === 'triangle' ? side + side % 2 : side;
+  };
+  const padX = pad(needed.columns, dimensions.columns);
+  const padY = pad(needed.rows, dimensions.rows);
+  const columns = dimensions.columns + padX * 2;
+  const rows = dimensions.rows + padY * 2;
+  const expanded = { shape, columns, rows, count: columns * rows };
+  const result = Array(expanded.count).fill(null);
+  const indexMap = masks.map((mask, index) => {
+    const next = (Math.floor(index / dimensions.columns) + padY) * columns + index % dimensions.columns + padX;
+    result[next] = mask;
+    return next;
+  });
+  return { dimensions: expanded, masks: result, indexMap };
+}
+
+// Re-collapses empty (null) cells and a growing region around mismatched edges, keeping pinned tiles fixed.
+function repairGrid(dimensions, masks, pinned, random = Math.random, symmetry = 'random') {
+  const shape = dimensions.shape;
+  const tileVariants = shapeVariants(shape);
+  const symmetricClosure = region => {
+    for (const index of [...region]) {
+      for (const reflection of reflections(index, dimensions, symmetry, shape)) {
+        if (!pinned.has(reflection.index)) region.add(reflection.index);
+      }
+    }
+    return region;
+  };
+  const region = new Set();
+  masks.forEach((mask, index) => { if (mask == null) region.add(index); });
+  for (const index of conflictingCells(masks, dimensions)) {
+    if (!pinned.has(index)) region.add(index);
+  }
+  if (!region.size) return { masks: [...masks], changed: [], groups: [] };
+  symmetricClosure(region);
+  const freeCount = dimensions.count - pinned.size;
+
+  function attempt(preferCurrent) {
+    const cells = masks.map((mask, index) => {
+      if (!region.has(index)) return { options: [pinned.has(index) ? pinned.get(index) : mask], collapsed: true };
+      const fixed = reflections(index, dimensions, symmetry, shape).filter(reflection => reflection.index === index);
+      return {
+        options: tileVariants.filter(option => fixed.every(reflection =>
+          reflectMask(option, reflection.flipX, reflection.flipY, shape, reflection.rotation) === option
+        )),
+        collapsed: false
+      };
+    });
+    const boundary = new Set(region);
+    const frontier = new Set();
+    for (const index of region) {
+      for (const neighbor of neighbors(index, dimensions, shape)) {
+        boundary.add(neighbor.index);
+        if (!region.has(neighbor.index)) frontier.add(index);
+      }
+    }
+    propagate(cells, dimensions, symmetry, shape, [...boundary]);
+    const groups = [];
+    let remaining = region.size;
+    while (remaining) {
+      let current = -1;
+      for (const index of frontier) {
+        if (cells[index].collapsed) frontier.delete(index);
+        else if (current < 0 || cells[index].options.length < cells[current].options.length) current = index;
+      }
+      if (current < 0) {
+        for (const index of region) {
+          if (!cells[index].collapsed) {
+            current = index;
+            break;
+          }
+        }
+      }
+      const options = cells[current].options;
+      const ordered = preferCurrent && options.includes(masks[current])
+        ? [masks[current], ...options.filter(option => option !== masks[current])]
+        : shuffle(options, random);
+      let group = null;
+      for (const option of ordered) {
+        group = reflectedGroup(current, option, cells, dimensions, symmetry, shape);
+        if (group) break;
+      }
+      if (!group) throw new Error('No compatible tile remains.');
+      const collapsed = [];
+      for (const [index, mask] of group) {
+        if (!cells[index].collapsed) {
+          remaining--;
+          collapsed.push(index);
+        }
+        cells[index].options = [mask];
+        cells[index].collapsed = true;
+        frontier.delete(index);
+      }
+      groups.push(collapsed);
+      propagate(cells, dimensions, symmetry, shape, [...group.keys()]);
+      for (const index of group.keys()) {
+        for (const neighbor of neighbors(index, dimensions, shape)) {
+          if (!cells[neighbor.index].collapsed) frontier.add(neighbor.index);
+        }
+      }
+    }
+    return { masks: cells.map(cell => cell.options[0]), groups };
+  }
+
+  for (let finalAttempts = 0; finalAttempts < 24;) {
+    for (const preferCurrent of [true, false]) {
+      try {
+        const result = attempt(preferCurrent);
+        return {
+          masks: result.masks,
+          groups: result.groups,
+          changed: result.masks.flatMap((mask, index) => mask !== masks[index] ? [index] : [])
+        };
+      } catch (error) {
+        if (!/remains/.test(error.message)) throw error;
+      }
+    }
+    if (region.size >= freeCount) {
+      finalAttempts++;
+      continue;
+    }
+    for (const index of [...region]) {
+      for (const neighbor of neighbors(index, dimensions, shape)) {
+        if (!pinned.has(neighbor.index)) region.add(neighbor.index);
+      }
+    }
+    symmetricClosure(region);
+  }
+  throw new Error('Could not fit the edited tiles into a matching pattern.');
+}
+
 function generateGrid(size, random = Math.random, symmetry = 'random', shape = 'square') {
   const result = [];
   for (const updates of generateSteps(size, random, symmetry, shape)) {
@@ -498,6 +760,7 @@ function generateGrid(size, random = Math.random, symmetry = 'random', shape = '
 globalThis.AhramanWFC = {
   directions, tiles, tileMask, variants, triangleTiles, triangleDirections, triangleVariants,
   roadPath, randomGenerator, hueNoise, spatialHueNoise, hexDirections, hexTiles, hexVariants, gridSizeForCellSize,
-  gridDimensions, viewportDimensions, neighbors, createHueLimiter, generateSteps, generateViewportSteps, generateGrid
+  gridDimensions, viewportDimensions, neighbors, createHueLimiter, generateSteps, generateViewportSteps, generateGrid,
+  rotateMask, symmetricEdit, editTile, conflictingCells, expandDimensions, repairGrid
 };
 })();
